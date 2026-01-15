@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<div class="settings-page">
+    <header class="page-header">
+        <h1>⚙️ Settings</h1>
+        <p class="subtitle">Configure application preferences</p>
+    </header>
+
+    <div class="settings-container">
+        <section class="settings-section">
+            <h2>File Upload Settings</h2>
+
+            <div class="setting-item">
+                <div class="setting-info">
+                    <h3>Maximum File Size</h3>
+                    <p>Set the maximum allowed file size for uploads</p>
+                </div>
+                <div class="setting-control">
+                    <div class="input-with-suffix">
+                        <input type="number" id="maxFileSize" class="form-control" value="{{ current_limit }}" min="1"
+                            max="500" step="1">
+                        <span class="input-suffix">MB</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="settings-section">
+            <h2>Quick Actions</h2>
+
+            <div class="quick-actions">
+                <button class="btn btn-secondary" onclick="clearUploads()">
+                    🗑️ Clear Uploaded Files
+                </button>
+                <button class="btn btn-secondary" onclick="clearOutputs()">
+                    🗑️ Clear Output Files
+                </button>
+            </div>
+        </section>
+
+        <div class="settings-actions">
+            <button class="btn btn-primary btn-lg" onclick="saveSettings()">
+                💾 Save Settings
+            </button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function saveSettings() {
+        const maxFileSize = document.getElementById('maxFileSize').value;
+
+        fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ max_file_size: parseFloat(maxFileSize) })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Settings saved successfully!');
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            });
+    }
+
+    function clearUploads() {
+        if (!confirm('Delete all uploaded files?')) return;
+
+        fetch('/api/files')
+            .then(res => res.json())
+            .then(data => {
+                const uploads = data.files.filter(f => !f.is_output);
+                const promises = uploads.map(f =>
+                    fetch(`/api/files/${f.name}`, { method: 'DELETE' })
+                );
+                return Promise.all(promises);
+            })
+            .then(() => {
+                alert('Uploaded files cleared!');
+            });
+    }
+
+    function clearOutputs() {
+        if (!confirm('Delete all output files?')) return;
+
+        fetch('/api/files')
+            .then(res => res.json())
+            .then(data => {
+                const outputs = data.files.filter(f => f.is_output);
+                const promises = outputs.map(f =>
+                    fetch(`/api/files/${f.name}`, { method: 'DELETE' })
+                );
+                return Promise.all(promises);
+            })
+            .then(() => {
+                alert('Output files cleared!');
+            });
+    }
+</script>
+{% endblock %}

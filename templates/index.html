@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <header class="page-header">
+        <h1>Welcome to PDFer</h1>
+        <p class="subtitle">Professional PDF documentation for accountants and technicians</p>
+    </header>
+
+    <div class="feature-grid">
+        <!-- File Browser Card -->
+        <a href="{{ url_for('files') }}" class="feature-card">
+            <div class="feature-icon">📁</div>
+            <h3>File Browser</h3>
+            <p>Upload, browse, and manage your PDF and image files with ease</p>
+            <div class="feature-arrow">→</div>
+        </a>
+
+        <!-- PDF Merge Card -->
+        <a href="{{ url_for('merge') }}" class="feature-card">
+            <div class="feature-icon">🔗</div>
+            <h3>Merge PDFs</h3>
+            <p>Combine multiple PDF files into a single document with drag-and-drop ordering</p>
+            <div class="feature-arrow">→</div>
+        </a>
+
+        <!-- Image to PDF Card -->
+        <a href="{{ url_for('convert') }}" class="feature-card">
+            <div class="feature-icon">🖼️</div>
+            <h3>Image to PDF</h3>
+            <p>Convert PNG, JPG, and other images into high-quality PDF documents</p>
+            <div class="feature-arrow">→</div>
+        </a>
+
+        <!-- Compress PDF Card -->
+        <a href="{{ url_for('compress') }}" class="feature-card">
+            <div class="feature-icon">📦</div>
+            <h3>Compress PDF</h3>
+            <p>Reduce PDF file size with customizable quality settings</p>
+            <div class="feature-arrow">→</div>
+        </a>
+    </div>
+
+    <section class="quick-start">
+        <h2>Quick Start Guide</h2>
+        <div class="steps">
+            <div class="step">
+                <div class="step-number">1</div>
+                <div class="step-content">
+                    <h4>Upload Files</h4>
+                    <p>Go to Files and upload your PDFs or images</p>
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">2</div>
+                <div class="step-content">
+                    <h4>Choose Action</h4>
+                    <p>Select merge, convert, or compress based on your needs</p>
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">3</div>
+                <div class="step-content">
+                    <h4>Download Result</h4>
+                    <p>Save the processed file to your downloads folder</p>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}

@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+
+{% block title %}Compress PDF{% endblock %}
+
+{% block content %}
+<div class="compress-page">
+    <header class="page-header">
+        <h1>📦 Compress PDF</h1>
+        <p class="subtitle">Reduce PDF file size while maintaining quality</p>
+    </header>
+
+    <div class="tool-container">
+        <!-- Upload Zone -->
+        <div class="upload-zone" id="uploadZone">
+            <div class="upload-icon">📄</div>
+            <h3>Drop a PDF file here or click to select</h3>
+            <p>Select a PDF file to compress</p>
+            <input type="file" id="fileInput" accept=".pdf" hidden>
+            <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">
+                Choose PDF
+            </button>
+        </div>
+
+        <!-- File Info & Settings -->
+        <div class="compress-settings" id="compressSettings" style="display: none;">
+            <div class="file-info-card">
+                <div class="file-icon-large">📄</div>
+                <div class="file-details">
+                    <h3 id="fileName">filename.pdf</h3>
+                    <p id="fileSize">Original size: XX MB</p>
+                </div>
+                <button class="btn btn-secondary btn-sm" onclick="clearFile()">✕ Remove</button>
+            </div>
+
+            <div class="quality-selector">
+                <h3>Compression Quality</h3>
+                <div class="quality-options">
+                    <label class="quality-option">
+                        <input type="radio" name="quality" value="low">
+                        <div class="quality-card">
+                            <div class="quality-icon">🔥</div>
+                            <div class="quality-name">Maximum</div>
+                            <div class="quality-desc">Smallest file size, may reduce quality</div>
+                        </div>
+                    </label>
+                    <label class="quality-option">
+                        <input type="radio" name="quality" value="medium" checked>
+                        <div class="quality-card selected">
+                            <div class="quality-icon">⚖️</div>
+                            <div class="quality-name">Balanced</div>
+                            <div class="quality-desc">Good compression with decent quality</div>
+                        </div>
+                    </label>
+                    <label class="quality-option">
+                        <input type="radio" name="quality" value="high">
+                        <div class="quality-card">
+                            <div class="quality-icon">✨</div>
+                            <div class="quality-name">Quality</div>
+                            <div class="quality-desc">Minimal compression, best quality</div>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <button class="btn btn-primary btn-lg" onclick="compressPDF()">
+                📦 Compress PDF
+            </button>
+        </div>
+
+        <!-- Progress -->
+        <div class="progress-container" id="progress" style="display: none;">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <p id="progressStatus">Compressing...</p>
+        </div>
+
+        <!-- Result -->
+        <div class="result-container" id="result" style="display: none;">
+            <div class="result-icon">✅</div>
+            <h3>PDF Compressed Successfully!</h3>
+
+            <div class="compression-result">
+                <div class="size-comparison">
+                    <div class="size-box original">
+                        <div class="size-label">Original</div>
+                        <div class="size-value" id="originalSize">-</div>
+                    </div>
+                    <div class="size-arrow">→</div>
+                    <div class="size-box compressed">
+                        <div class="size-label">Compressed</div>
+                        <div class="size-value" id="compressedSize">-</div>
+                    </div>
+                </div>
+                <div class="reduction-badge" id="reductionBadge">-% smaller</div>
+            </div>
+
+            <div class="result-actions">
+                <a href="#" id="downloadLink" class="btn btn-primary">⬇️ Download</a>
+                <button class="btn btn-secondary" onclick="saveResultToFolder()">💾 Save to Folder</button>
+                <button class="btn btn-secondary" onclick="resetTool()">🔄 Compress Another</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let selectedFile = null;
+    let resultFilename = '';
+
+    const uploadZone = document.getElementById('uploadZone');
+    const fileInput = document.getElementById('fileInput');
+
+    // Drag and drop
+    uploadZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadZone.classList.add('dragover');
+    });
+
+    uploadZone.addEventListener('dragleave', () => {
+        uploadZone.classList.remove('dragover');
+    });
+
+    uploadZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) {
+            setFile(e.dataTransfer.files[0]);
+        }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+            setFile(e.target.files[0]);
+        }
+    });
+
+    // Quality selection
+    document.querySelectorAll('input[name="quality"]').forEach(radio => {
+        radio.addEventListener('change', () => {
+            document.querySelectorAll('.quality-card').forEach(card => {
+                card.classList.remove('selected');
+            });
+            radio.nextElementSibling.classList.add('selected');
+        });
+    });
+
+    function setFile(file) {
+        if (file.type !== 'application/pdf') {
+            alert('Please select a PDF file');
+            return;
+        }
+
+        selectedFile = file;
+        document.getElementById('uploadZone').style.display = 'none';
+        document.getElementById('compressSettings').style.display = 'block';
+        document.getElementById('fileName').textContent = file.name;
+        document.getElementById('fileSize').textContent = `Original size: ${formatFileSize(file.size)}`;
+    }
+
+    function clearFile() {
+        selectedFile = null;
+        document.getElementById('uploadZone').style.display = 'block';
+        document.getElementById('compressSettings').style.display = 'none';
+        document.getElementById('result').style.display = 'none';
+        fileInput.value = '';
+    }
+
+    function formatFileSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function compressPDF() {
+        if (!selectedFile) {
+            alert('Please select a PDF file');
+            return;
+        }
+
+        const quality = document.querySelector('input[name="quality"]:checked').value;
+
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('quality', quality);
+
+        const progress = document.getElementById('progress');
+        const progressFill = document.getElementById('progressFill');
+        const status = document.getElementById('progressStatus');
+
+        progress.style.display = 'block';
+        document.getElementById('result').style.display = 'none';
+        progressFill.style.width = '0%';
+
+        let percent = 0;
+        const interval = setInterval(() => {
+            percent += 5;
+            if (percent <= 90) progressFill.style.width = percent + '%';
+        }, 100);
+
+        fetch('/api/compress', {
+            method: 'POST',
+            body: formData
+        })
+            .then(res => res.json())
+            .then(data => {
+                clearInterval(interval);
+                progressFill.style.width = '100%';
+
+                if (data.success) {
+                    resultFilename = data.filename;
+                    status.textContent = 'Complete!';
+
+                    setTimeout(() => {
+                        progress.style.display = 'none';
+                        document.getElementById('result').style.display = 'block';
+                        document.getElementById('originalSize').textContent = data.original_size;
+                        document.getElementById('compressedSize').textContent = data.compressed_size;
+                        document.getElementById('reductionBadge').textContent = data.reduction + ' smaller';
+                        document.getElementById('downloadLink').href = `/download/${data.filename}`;
+                    }, 500);
+                } else {
+                    status.textContent = 'Error: ' + data.error;
+                }
+            })
+            .catch(err => {
+                clearInterval(interval);
+                status.textContent = 'Error: ' + err.message;
+            });
+    }
+
+    function saveResultToFolder() {
+        const path = prompt('Enter destination folder (leave empty for Downloads):');
+        if (path === null) return;
+
+        fetch('/api/download-to-folder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: resultFilename, destination: path })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert(data.message);
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            });
+    }
+
+    function resetTool() {
+        clearFile();
+        document.getElementById('progress').style.display = 'none';
+        document.getElementById('result').style.display = 'none';
+    }
+</script>
+{% endblock %}

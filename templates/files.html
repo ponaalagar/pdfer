@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+
+{% block title %}Files{% endblock %}
+
+{% block content %}
+<div class="files-page">
+    <header class="page-header">
+        <div class="header-content">
+            <h1>📁 File Browser</h1>
+            <p class="subtitle">Upload and manage your documents (Max: {{ max_size }})</p>
+        </div>
+    </header>
+
+    <!-- Upload Zone -->
+    <div class="upload-zone" id="uploadZone">
+        <div class="upload-icon">📤</div>
+        <h3>Drop files here or click to upload</h3>
+        <p>Supports PDF, PNG, JPG, JPEG, BMP, GIF, WebP, TIFF</p>
+        <input type="file" id="fileInput" multiple accept=".pdf,.png,.jpg,.jpeg,.bmp,.gif,.webp,.tiff" hidden>
+        <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">
+            Choose Files
+        </button>
+    </div>
+
+    <!-- Upload Progress -->
+    <div class="upload-progress" id="uploadProgress" style="display: none;">
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <p id="uploadStatus">Uploading...</p>
+    </div>
+
+    <!-- File List -->
+    <section class="file-section">
+        <div class="section-header">
+            <h2>Your Files</h2>
+            <button class="btn btn-secondary" onclick="refreshFiles()">🔄 Refresh</button>
+        </div>
+
+        <div class="file-list" id="fileList">
+            {% if files %}
+            {% for file in files %}
+            <div class="file-item{% if file.is_output %} output-file{% endif %}">
+                <div class="file-icon">
+                    {% if file.type == 'pdf' %}📄{% else %}🖼️{% endif %}
+                </div>
+                <div class="file-info">
+                    <div class="file-name">{{ file.name }}</div>
+                    <div class="file-meta">
+                        <span>{{ file.size_formatted }}</span>
+                        <span>•</span>
+                        <span>{{ file.modified }}</span>
+                        {% if file.is_output %}
+                        <span class="badge badge-success">Output</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="file-actions">
+                    <a href="{{ url_for('download_file', filename=file.name) }}" class="btn btn-sm btn-primary"
+                        title="Download">
+                        ⬇️
+                    </a>
+                    <button class="btn btn-sm btn-secondary" onclick="saveToFolder('{{ file.name }}')"
+                        title="Save to folder">
+                        💾
+                    </button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteFile('{{ file.name }}')" title="Delete">
+                        🗑️
+                    </button>
+                </div>
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-icon">📂</div>
+                <h3>No files yet</h3>
+                <p>Upload some files to get started</p>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+</div>
+
+<!-- Save to Folder Modal -->
+<div class="modal" id="saveModal" style="display: none;">
+    <div class="modal-content">
+        <h3>Save to Folder</h3>
+        <div class="form-group">
+            <label for="folderPath">Destination folder (leave empty for Downloads):</label>
+            <input type="text" id="folderPath" class="form-control" placeholder="C:\Users\YourName\Documents">
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="confirmSaveToFolder()">Save</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let currentFileName = '';
+
+    // Drag and drop handling
+    const uploadZone = document.getElementById('uploadZone');
+    const fileInput = document.getElementById('fileInput');
+
+    uploadZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadZone.classList.add('dragover');
+    });
+
+    uploadZone.addEventListener('dragleave', () => {
+        uploadZone.classList.remove('dragover');
+    });
+
+    uploadZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove('dragover');
+        handleFiles(e.dataTransfer.files);
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        handleFiles(e.target.files);
+    });
+
+    function handleFiles(files) {
+        if (files.length === 0) return;
+
+        const formData = new FormData();
+        for (let file of files) {
+            formData.append('files', file);
+        }
+
+        uploadFiles(formData);
+    }
+
+    function uploadFiles(formData) {
+        const progress = document.getElementById('uploadProgress');
+        const progressFill = document.getElementById('progressFill');
+        const status = document.getElementById('uploadStatus');
+
+        progress.style.display = 'block';
+        progressFill.style.width = '0%';
+
+        fetch('/api/upload', {
+            method: 'POST',
+            body: formData
+        })
+            .then(res => res.json())
+            .then(data => {
+                progressFill.style.width = '100%';
+                if (data.success) {
+                    const uploaded = data.uploaded.length;
+                    const errors = data.errors.length;
+                    status.textContent = `Uploaded ${uploaded} file(s)` + (errors > 0 ? `, ${errors} error(s)` : '');
+
+                    if (data.errors.length > 0) {
+                        alert('Some files failed:\n' + data.errors.join('\n'));
+                    }
+
+                    setTimeout(() => {
+                        location.reload();
+                    }, 1000);
+                } else {
+                    status.textContent = 'Upload failed: ' + data.error;
+                }
+            })
+            .catch(err => {
+                status.textContent = 'Upload failed: ' + err.message;
+            });
+    }
+
+    function refreshFiles() {
+        location.reload();
+    }
+
+    function deleteFile(filename) {
+        if (!confirm(`Delete "${filename}"?`)) return;
+
+        fetch(`/api/files/${filename}`, { method: 'DELETE' })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    location.reload();
+                } else {
+                    alert('Delete failed: ' + data.error);
+                }
+            });
+    }
+
+    function saveToFolder(filename) {
+        currentFileName = filename;
+        document.getElementById('saveModal').style.display = 'flex';
+    }
+
+    function closeModal() {
+        document.getElementById('saveModal').style.display = 'none';
+    }
+
+    function confirmSaveToFolder() {
+        const path = document.getElementById('folderPath').value;
+
+        fetch('/api/download-to-folder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: currentFileName, destination: path })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert(data.message);
+                    closeModal();
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            });
+    }
+</script>
+{% endblock %}

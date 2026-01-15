@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+
+{% block title %}Image to PDF{% endblock %}
+
+{% block content %}
+<div class="convert-page">
+    <header class="page-header">
+        <h1>🖼️ Image to PDF</h1>
+        <p class="subtitle">Convert images into PDF documents</p>
+    </header>
+
+    <div class="tool-container">
+        <!-- Upload Zone -->
+        <div class="upload-zone" id="uploadZone">
+            <div class="upload-icon">🖼️</div>
+            <h3>Drop images here or click to select</h3>
+            <p>Supports PNG, JPG, JPEG, BMP, GIF, WebP, TIFF</p>
+            <input type="file" id="fileInput" multiple accept="image/*" hidden>
+            <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">
+                Choose Images
+            </button>
+        </div>
+
+        <!-- Image Preview -->
+        <div class="image-preview-container" id="previewContainer" style="display: none;">
+            <div class="section-header">
+                <h3>Selected Images (drag to reorder)</h3>
+                <button class="btn btn-secondary btn-sm" onclick="clearImages()">Clear All</button>
+            </div>
+            <div class="image-grid" id="imageGrid"></div>
+        </div>
+
+        <!-- Output Settings -->
+        <div class="output-settings" id="outputSettings" style="display: none;">
+            <div class="form-group">
+                <label for="outputName">Output filename:</label>
+                <div class="input-with-suffix">
+                    <input type="text" id="outputName" class="form-control" value="converted" placeholder="converted">
+                    <span class="input-suffix">.pdf</span>
+                </div>
+            </div>
+
+            <button class="btn btn-primary btn-lg" id="convertBtn" onclick="convertToPDF()">
+                📄 Convert to PDF
+            </button>
+        </div>
+
+        <!-- Progress -->
+        <div class="progress-container" id="progress" style="display: none;">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <p id="progressStatus">Converting...</p>
+        </div>
+
+        <!-- Result -->
+        <div class="result-container" id="result" style="display: none;">
+            <div class="result-icon">✅</div>
+            <h3>Images Converted Successfully!</h3>
+            <p id="resultInfo"></p>
+            <div class="result-actions">
+                <a href="#" id="downloadLink" class="btn btn-primary">⬇️ Download PDF</a>
+                <button class="btn btn-secondary" onclick="saveResultToFolder()">💾 Save to Folder</button>
+                <button class="btn btn-secondary" onclick="resetTool()">🔄 Convert More</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let selectedImages = [];
+    let resultFilename = '';
+
+    const uploadZone = document.getElementById('uploadZone');
+    const fileInput = document.getElementById('fileInput');
+
+    // Drag and drop
+    uploadZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadZone.classList.add('dragover');
+    });
+
+    uploadZone.addEventListener('dragleave', () => {
+        uploadZone.classList.remove('dragover');
+    });
+
+    uploadZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove('dragover');
+        addImages(e.dataTransfer.files);
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        addImages(e.target.files);
+    });
+
+    function addImages(files) {
+        for (let file of files) {
+            if (file.type.startsWith('image/')) {
+                selectedImages.push(file);
+            }
+        }
+        updateImageGrid();
+    }
+
+    function updateImageGrid() {
+        const container = document.getElementById('previewContainer');
+        const grid = document.getElementById('imageGrid');
+        const settings = document.getElementById('outputSettings');
+
+        if (selectedImages.length === 0) {
+            container.style.display = 'none';
+            settings.style.display = 'none';
+            return;
+        }
+
+        container.style.display = 'block';
+        settings.style.display = 'block';
+
+        grid.innerHTML = '';
+
+        selectedImages.forEach((file, index) => {
+            const div = document.createElement('div');
+            div.className = 'image-preview-item';
+            div.draggable = true;
+            div.dataset.index = index;
+
+            const img = document.createElement('img');
+            img.src = URL.createObjectURL(file);
+            img.onload = () => URL.revokeObjectURL(img.src);
+
+            const info = document.createElement('div');
+            info.className = 'image-info';
+            info.innerHTML = `
+            <span class="image-name">${file.name}</span>
+            <span class="image-size">${formatFileSize(file.size)}</span>
+        `;
+
+            const removeBtn = document.createElement('button');
+            removeBtn.className = 'remove-btn';
+            removeBtn.textContent = '✕';
+            removeBtn.onclick = () => removeImage(index);
+
+            div.appendChild(img);
+            div.appendChild(info);
+            div.appendChild(removeBtn);
+            grid.appendChild(div);
+
+            // Drag events
+            div.addEventListener('dragstart', (e) => {
+                div.classList.add('dragging');
+            });
+
+            div.addEventListener('dragend', () => {
+                div.classList.remove('dragging');
+                updateOrder();
+            });
+        });
+
+        grid.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            const afterElement = getDragAfterElement(grid, e.clientX);
+            const dragging = document.querySelector('.dragging');
+            if (afterElement == null) {
+                grid.appendChild(dragging);
+            } else {
+                grid.insertBefore(dragging, afterElement);
+            }
+        });
+    }
+
+    function getDragAfterElement(container, x) {
+        const elements = [...container.querySelectorAll('.image-preview-item:not(.dragging)')];
+        return elements.reduce((closest, child) => {
+            const box = child.getBoundingClientRect();
+            const offset = x - box.left - box.width / 2;
+            if (offset < 0 && offset > closest.offset) {
+                return { offset: offset, element: child };
+            } else {
+                return closest;
+            }
+        }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+
+    function updateOrder() {
+        const items = document.querySelectorAll('.image-preview-item');
+        const newOrder = [];
+        items.forEach(item => {
+            const index = parseInt(item.dataset.index);
+            newOrder.push(selectedImages[index]);
+        });
+        selectedImages = newOrder;
+        updateImageGrid();
+    }
+
+    function removeImage(index) {
+        selectedImages.splice(index, 1);
+        updateImageGrid();
+    }
+
+    function clearImages() {
+        selectedImages = [];
+        updateImageGrid();
+        document.getElementById('result').style.display = 'none';
+    }
+
+    function formatFileSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function convertToPDF() {
+        if (selectedImages.length === 0) {
+            alert('Please select at least one image');
+            return;
+        }
+
+        const formData = new FormData();
+        selectedImages.forEach(file => formData.append('files', file));
+        formData.append('output_name', document.getElementById('outputName').value || 'converted');
+
+        const progress = document.getElementById('progress');
+        const progressFill = document.getElementById('progressFill');
+        const status = document.getElementById('progressStatus');
+
+        progress.style.display = 'block';
+        document.getElementById('result').style.display = 'none';
+        progressFill.style.width = '0%';
+
+        let percent = 0;
+        const interval = setInterval(() => {
+            percent += 10;
+            if (percent <= 90) progressFill.style.width = percent + '%';
+        }, 100);
+
+        fetch('/api/convert', {
+            method: 'POST',
+            body: formData
+        })
+            .then(res => res.json())
+            .then(data => {
+                clearInterval(interval);
+                progressFill.style.width = '100%';
+
+                if (data.success) {
+                    resultFilename = data.filename;
+                    status.textContent = 'Complete!';
+
+                    setTimeout(() => {
+                        progress.style.display = 'none';
+                        document.getElementById('result').style.display = 'block';
+                        document.getElementById('resultInfo').textContent = `File: ${data.filename} (${data.size})`;
+                        document.getElementById('downloadLink').href = `/download/${data.filename}`;
+                    }, 500);
+                } else {
+                    status.textContent = 'Error: ' + data.error;
+                }
+            })
+            .catch(err => {
+                clearInterval(interval);
+                status.textContent = 'Error: ' + err.message;
+            });
+    }
+
+    function saveResultToFolder() {
+        const path = prompt('Enter destination folder (leave empty for Downloads):');
+        if (path === null) return;
+
+        fetch('/api/download-to-folder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: resultFilename, destination: path })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert(data.message);
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            });
+    }
+
+    function resetTool() {
+        clearImages();
+        document.getElementById('progress').style.display = 'none';
+        document.getElementById('result').style.display = 'none';
+        document.getElementById('outputName').value = 'converted';
+    }
+</script>
+{% endblock %}

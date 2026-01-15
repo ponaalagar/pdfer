@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+
+{% block title %}Merge PDFs{% endblock %}
+
+{% block content %}
+<div class="merge-page">
+    <header class="page-header">
+        <h1>🔗 Merge PDFs</h1>
+        <p class="subtitle">Combine multiple PDF files into one document</p>
+    </header>
+
+    <div class="tool-container">
+        <!-- Upload Zone -->
+        <div class="upload-zone" id="uploadZone">
+            <div class="upload-icon">📄</div>
+            <h3>Drop PDF files here or click to select</h3>
+            <p>Select multiple PDFs to merge</p>
+            <input type="file" id="fileInput" multiple accept=".pdf" hidden>
+            <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">
+                Choose PDFs
+            </button>
+        </div>
+
+        <!-- Selected Files -->
+        <div class="selected-files" id="selectedFiles" style="display: none;">
+            <div class="section-header">
+                <h3>Selected Files (drag to reorder)</h3>
+                <button class="btn btn-secondary btn-sm" onclick="clearFiles()">Clear All</button>
+            </div>
+            <div class="sortable-list" id="fileList"></div>
+        </div>
+
+        <!-- Output Settings -->
+        <div class="output-settings" id="outputSettings" style="display: none;">
+            <div class="form-group">
+                <label for="outputName">Output filename:</label>
+                <div class="input-with-suffix">
+                    <input type="text" id="outputName" class="form-control" value="merged" placeholder="merged">
+                    <span class="input-suffix">.pdf</span>
+                </div>
+            </div>
+
+            <button class="btn btn-primary btn-lg" id="mergeBtn" onclick="mergePDFs()">
+                🔗 Merge PDFs
+            </button>
+        </div>
+
+        <!-- Progress -->
+        <div class="progress-container" id="progress" style="display: none;">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <p id="progressStatus">Processing...</p>
+        </div>
+
+        <!-- Result -->
+        <div class="result-container" id="result" style="display: none;">
+            <div class="result-icon">✅</div>
+            <h3>PDFs Merged Successfully!</h3>
+            <p id="resultInfo"></p>
+            <div class="result-actions">
+                <a href="#" id="downloadLink" class="btn btn-primary">⬇️ Download</a>
+                <button class="btn btn-secondary" onclick="saveResultToFolder()">💾 Save to Folder</button>
+                <button class="btn btn-secondary" onclick="resetTool()">🔄 Merge More</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let selectedFiles = [];
+    let resultFilename = '';
+
+    const uploadZone = document.getElementById('uploadZone');
+    const fileInput = document.getElementById('fileInput');
+
+    // Drag and drop
+    uploadZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadZone.classList.add('dragover');
+    });
+
+    uploadZone.addEventListener('dragleave', () => {
+        uploadZone.classList.remove('dragover');
+    });
+
+    uploadZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove('dragover');
+        addFiles(e.dataTransfer.files);
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        addFiles(e.target.files);
+    });
+
+    function addFiles(files) {
+        for (let file of files) {
+            if (file.type === 'application/pdf') {
+                selectedFiles.push(file);
+            }
+        }
+        updateFileList();
+    }
+
+    function updateFileList() {
+        const container = document.getElementById('selectedFiles');
+        const list = document.getElementById('fileList');
+        const settings = document.getElementById('outputSettings');
+
+        if (selectedFiles.length === 0) {
+            container.style.display = 'none';
+            settings.style.display = 'none';
+            return;
+        }
+
+        container.style.display = 'block';
+        settings.style.display = 'block';
+
+        list.innerHTML = selectedFiles.map((file, index) => `
+        <div class="sortable-item" draggable="true" data-index="${index}">
+            <span class="drag-handle">☰</span>
+            <span class="file-icon">📄</span>
+            <span class="file-name">${file.name}</span>
+            <span class="file-size">${formatFileSize(file.size)}</span>
+            <button class="btn btn-sm btn-danger" onclick="removeFile(${index})">✕</button>
+        </div>
+    `).join('');
+
+        // Add drag functionality
+        initSortable();
+    }
+
+    function initSortable() {
+        const items = document.querySelectorAll('.sortable-item');
+        let draggedItem = null;
+
+        items.forEach(item => {
+            item.addEventListener('dragstart', (e) => {
+                draggedItem = item;
+                item.classList.add('dragging');
+            });
+
+            item.addEventListener('dragend', () => {
+                item.classList.remove('dragging');
+                draggedItem = null;
+                updateOrder();
+            });
+
+            item.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                const list = document.getElementById('fileList');
+                const afterElement = getDragAfterElement(list, e.clientY);
+                if (afterElement == null) {
+                    list.appendChild(draggedItem);
+                } else {
+                    list.insertBefore(draggedItem, afterElement);
+                }
+            });
+        });
+    }
+
+    function getDragAfterElement(container, y) {
+        const elements = [...container.querySelectorAll('.sortable-item:not(.dragging)')];
+        return elements.reduce((closest, child) => {
+            const box = child.getBoundingClientRect();
+            const offset = y - box.top - box.height / 2;
+            if (offset < 0 && offset > closest.offset) {
+                return { offset: offset, element: child };
+            } else {
+                return closest;
+            }
+        }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+
+    function updateOrder() {
+        const items = document.querySelectorAll('.sortable-item');
+        const newOrder = [];
+        items.forEach(item => {
+            const index = parseInt(item.dataset.index);
+            newOrder.push(selectedFiles[index]);
+        });
+        selectedFiles = newOrder;
+        updateFileList();
+    }
+
+    function removeFile(index) {
+        selectedFiles.splice(index, 1);
+        updateFileList();
+    }
+
+    function clearFiles() {
+        selectedFiles = [];
+        updateFileList();
+        document.getElementById('result').style.display = 'none';
+    }
+
+    function formatFileSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function mergePDFs() {
+        if (selectedFiles.length < 2) {
+            alert('Please select at least 2 PDF files');
+            return;
+        }
+
+        const formData = new FormData();
+        selectedFiles.forEach(file => formData.append('files', file));
+        formData.append('output_name', document.getElementById('outputName').value || 'merged');
+
+        const progress = document.getElementById('progress');
+        const progressFill = document.getElementById('progressFill');
+        const status = document.getElementById('progressStatus');
+
+        progress.style.display = 'block';
+        document.getElementById('result').style.display = 'none';
+        progressFill.style.width = '0%';
+
+        // Simulate progress
+        let percent = 0;
+        const interval = setInterval(() => {
+            percent += 10;
+            if (percent <= 90) progressFill.style.width = percent + '%';
+        }, 100);
+
+        fetch('/api/merge', {
+            method: 'POST',
+            body: formData
+        })
+            .then(res => res.json())
+            .then(data => {
+                clearInterval(interval);
+                progressFill.style.width = '100%';
+
+                if (data.success) {
+                    resultFilename = data.filename;
+                    status.textContent = 'Complete!';
+
+                    setTimeout(() => {
+                        progress.style.display = 'none';
+                        document.getElementById('result').style.display = 'block';
+                        document.getElementById('resultInfo').textContent = `File: ${data.filename} (${data.size})`;
+                        document.getElementById('downloadLink').href = `/download/${data.filename}`;
+                    }, 500);
+                } else {
+                    status.textContent = 'Error: ' + data.error;
+                }
+            })
+            .catch(err => {
+                clearInterval(interval);
+                status.textContent = 'Error: ' + err.message;
+            });
+    }
+
+    function saveResultToFolder() {
+        const path = prompt('Enter destination folder (leave empty for Downloads):');
+        if (path === null) return;
+
+        fetch('/api/download-to-folder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: resultFilename, destination: path })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert(data.message);
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            });
+    }
+
+    function resetTool() {
+        clearFiles();
+        document.getElementById('progress').style.display = 'none';
+        document.getElementById('result').style.display = 'none';
+        document.getElementById('outputName').value = 'merged';
+    }
+</script>
+{% endblock %}
